@@ -1,3 +1,5 @@
+export const dynamic = 'force-dynamic';
+
 import { DollarSign, Coins, Target, Users, TrendingUp } from 'lucide-react'
 import { SiteNav } from '@/components/taunt/site-nav'
 import { StatCard } from '@/components/taunt/stat-card'
@@ -12,14 +14,12 @@ import { PrismaClient } from '@prisma/client'
 const prisma = new PrismaClient()
 
 export default async function DashboardPage() {
-  // جلب البيانات الحقيقية من قاعدة البيانات
   const user = await prisma.user.findFirst({
     include: {
       bounties: true,
     }
   })
 
-  // إذا لم توجد بيانات بعد، نستخدم قيم افتراضية حتى تسجل في الداتابيز
   const userName = user?.name || "NovaBlast"
   const totalEarnings = user?.totalEarnings || 0
   const weeklyEarnings = user?.weeklyEarnings || 0
