@@ -7,8 +7,27 @@ import { WithdrawPanel } from '@/components/taunt/dashboard/withdraw-panel'
 import { OverlayLink } from '@/components/taunt/dashboard/overlay-link'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { formatCurrency } from '@/lib/taunt'
+import { PrismaClient } from '@prisma/client'
 
-export default function DashboardPage() {
+const prisma = new PrismaClient()
+
+export default async function DashboardPage() {
+  // جلب البيانات الحقيقية من قاعدة البيانات
+  const user = await prisma.user.findFirst({
+    include: {
+      bounties: true,
+    }
+  })
+
+  // إذا لم توجد بيانات بعد، نستخدم قيم افتراضية حتى تسجل في الداتابيز
+  const userName = user?.name || "NovaBlast"
+  const totalEarnings = user?.totalEarnings || 0
+  const weeklyEarnings = user?.weeklyEarnings || 0
+  const bountiesCleared = user?.bountiesCleared || 0
+  const backersCount = user?.backersCount || 0
+  const todayEarnings = user?.todayEarnings || 0
+  const activeChallenges = user?.activeChallenges || 0
+
   return (
     <div className="min-h-screen grid-bg">
       <SiteNav />
@@ -16,18 +35,18 @@ export default function DashboardPage() {
         <div className="mb-8 flex flex-col gap-2">
           <p className="font-mono text-xs uppercase tracking-[0.3em] text-primary">Streamer Console</p>
           <h1 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">
-            Welcome back, <span className="text-primary text-glow-primary">NovaBlast</span>
+            Welcome back, <span className="text-primary text-glow-primary">{userName}</span>
           </h1>
           <p className="text-muted-foreground">
-            Your bounties earned {formatCurrency(1340)} today across 3 active challenges.
+            Your bounties earned {formatCurrency(todayEarnings)} today across {activeChallenges} active challenges.
           </p>
         </div>
 
         <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <StatCard label="Total Earnings" value={formatCurrency(24680)} delta="18.2%" icon={DollarSign} />
-          <StatCard label="This Week" value={formatCurrency(6100)} delta="9.4%" icon={TrendingUp} accent="neon" />
-          <StatCard label="Bounties Cleared" value="312" delta="24" icon={Target} />
-          <StatCard label="Backers" value="4,821" delta="2.1%" icon={Users} accent="neon" />
+          <StatCard label="Total Earnings" value={formatCurrency(totalEarnings)} delta="18.2%" icon={DollarSign} />
+          <StatCard label="This Week" value={formatCurrency(weeklyEarnings)} delta="9.4%" icon={TrendingUp} accent="neon" />
+          <StatCard label="Bounties Cleared" value={bountiesCleared.toString()} delta="24" icon={Target} />
+          <StatCard label="Backers" value={backersCount.toLocaleString()} delta="2.1%" icon={Users} accent="neon" />
         </div>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -44,7 +63,7 @@ export default function DashboardPage() {
                     <CardDescription>Last 7 days of verified bounty payouts.</CardDescription>
                   </div>
                   <span className="font-mono text-2xl font-bold text-neon text-glow-neon">
-                    {formatCurrency(6100)}
+                    {formatCurrency(weeklyEarnings)}
                   </span>
                 </div>
               </CardHeader>
