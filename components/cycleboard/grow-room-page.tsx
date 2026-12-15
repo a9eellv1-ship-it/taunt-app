@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Check, ChevronDown, Clock3, Fan, Leaf, Pause, Play, Plus, RotateCcw, Settings2, Sprout, Trash2, Zap, X } from 'lucide-react'
 import { db, rarityList, upgradeBonus, type GrowthCycle, type GrowthModel, type GrowSlot, type GrowTable, type Rarity } from '@/lib/cycleboard/db'
@@ -14,8 +15,10 @@ export function GrowRoomPage() {
   const slotsResult = useLiveQuery(() => db.slots.toArray(), [])
   const slots = slotsResult ?? EMPTY_SLOTS
   const cycles = useLiveQuery(() => db.cycles.toArray(), []) ?? []
-  const [selectedTable, setSelectedTable] = useState('table-1')
-  const [selectedSlot, setSelectedSlot] = useState<GrowSlot | null>(null)
+  const searchParams = useSearchParams()
+  const [selectedTable, setSelectedTable] = useState(() => searchParams.get('table') ?? 'table-1')
+  const [selectedSlotId, setSelectedSlotId] = useState<string | null>(() => searchParams.get('slot'))
+  const selectedSlot = slots.find((slot) => slot.id === selectedSlotId) ?? null
   const now = useClock()
   const currentTable = tables.find((table) => table.id === selectedTable) ?? tables[0]
   const currentSlots = useMemo(() => slots.filter((slot) => slot.tableId === currentTable?.id).sort((a, b) => a.position - b.position), [slots, currentTable])
@@ -23,7 +26,6 @@ export function GrowRoomPage() {
 
   async function assignRarity(slot: GrowSlot, rarity: Rarity | null) {
     await db.slots.update(slot.id, { rarity })
-    if (selectedSlot?.id === slot.id) setSelectedSlot({ ...slot, rarity })
     await db.events.add({ id: crypto.randomUUID(), kind: 'configuration', label: rarity ? `تم تعيين ${rarity} في الفتحة ${slot.position}` : `تم إفراغ الفتحة ${slot.position}`, createdAt: new Date().toISOString() })
   }
 
@@ -34,12 +36,12 @@ export function GrowRoomPage() {
       <div className="cb-table-selector" role="tablist" aria-label="اختيار الطاولة">{tables.map((table) => { const count = slots.filter((slot) => slot.tableId === table.id && slot.rarity).length; return <button role="tab" aria-selected={currentTable?.id === table.id} key={table.id} type="button" className={`cb-table-tab ${currentTable?.id === table.id ? 'selected' : ''}`} onClick={() => setSelectedTable(table.id)}><span className="cb-table-tab-num">{String(table.number).padStart(2, '0')}</span><span><strong>طاولة {table.number}</strong><small>{count}/6 مشغولة</small></span><ChevronDown /></button>})}</div>
       <div className="cb-room-stage"><div className="cb-stage-top"><div><span className="cb-panel-index">GROW UNIT · {String(currentTable?.number ?? 1).padStart(2, '0')}</span><h2>{currentTable?.name ?? 'Grow Table'}</h2></div><button type="button" className="cb-subtle-button" onClick={() => document.getElementById('table-config')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Settings2 /> إعداد الطاولة</button></div>
         <div className="cb-room-meta"><span><b>{currentSlots.filter((slot) => slot.rarity).length}</b> مشغولة</span><span className="cb-vline" /><span><b>{currentSlots.filter((slot) => !slot.rarity).length}</b> متاحة</span><span className="cb-vline" /><span><Zap /> {currentTable?.upgrades.length ? currentTable.upgrades.join(' · ') : 'لا ترقيات'}</span><span className="cb-vline" /><span>{currentTable ? growthMinutes(60, currentTable).toFixed(1) : '60'} دقيقة متوقعة</span></div>
-        <div className="cb-slots-grid">{currentSlots.map((slot) => { const cycle = cycles.find((item) => item.slotId === slot.id && ['running', 'paused', 'expected'].includes(item.status)); const remaining = cycle?.status === 'paused' ? cycle.pausedRemainingSeconds ?? 0 : cycle ? remainingSeconds(cycle.readyAt, now) : -1; const ready = Boolean(cycle && cycle.status !== 'paused' && remaining === 0); const state = !slot.rarity ? 'empty' : !cycle ? 'planted' : cycle.status === 'paused' ? 'paused' : ready ? 'ready' : 'growing'; return <button key={slot.id} type="button" className={`cb-grow-slot ${state} ${slot.rarity?.toLowerCase() ?? ''}`} aria-label={`الفتحة ${slot.position}${slot.rarity ? `، ${slot.rarity}` : '، فارغة'}${ready ? '، جاهز متوقع' : ''}`} onClick={() => setSelectedSlot(slot)}><span className="cb-slot-topline"><span className="cb-slot-id">S{String(slot.position).padStart(2, '0')}</span><span className={`cb-state-mark ${state}`} /></span><span className="cb-slot-plant">{slot.rarity ? <Sprout /> : <Plus />}</span><strong>{slot.rarity ?? 'فتحة فارغة'}</strong><span className="cb-slot-state">{!slot.rarity ? 'متاح' : !cycle ? 'مسجل · غير نشط' : cycle.status === 'paused' ? 'متوقف مؤقتًا' : ready ? 'جاهز متوقع' : 'في طور النمو'}</span>{cycle && <span className="cb-slot-timer">{cycle.status === 'paused' ? <Pause /> : <Clock3 />}{ready ? 'تحقق يدوي' : formatDuration(remaining)}</span>}</button>})}</div>
+        <div className="cb-slots-grid">{currentSlots.map((slot) => { const cycle = cycles.find((item) => item.slotId === slot.id && ['running', 'paused', 'expected'].includes(item.status)); const remaining = cycle?.status === 'paused' ? cycle.pausedRemainingSeconds ?? 0 : cycle ? remainingSeconds(cycle.readyAt, now) : -1; const ready = Boolean(cycle && cycle.status !== 'paused' && remaining === 0); const state = !slot.rarity ? 'empty' : !cycle ? 'planted' : cycle.status === 'paused' ? 'paused' : ready ? 'ready' : 'growing'; return <button key={slot.id} type="button" className={`cb-grow-slot ${state} ${slot.rarity?.toLowerCase() ?? ''}`} aria-label={`الفتحة ${slot.position}${slot.rarity ? `، ${slot.rarity}` : '، فارغة'}${ready ? '، جاهز متوقع' : ''}`} onClick={() => setSelectedSlotId(slot.id)}><span className="cb-slot-topline"><span className="cb-slot-id">S{String(slot.position).padStart(2, '0')}</span><span className={`cb-state-mark ${state}`} /></span><span className="cb-slot-plant">{slot.rarity ? <Sprout /> : <Plus />}</span><strong>{slot.rarity ?? 'فتحة فارغة'}</strong><span className="cb-slot-state">{!slot.rarity ? 'متاح' : !cycle ? 'مسجل · غير نشط' : cycle.status === 'paused' ? 'متوقف مؤقتًا' : ready ? 'جاهز متوقع' : 'في طور النمو'}</span>{cycle && <span className="cb-slot-timer">{cycle.status === 'paused' ? <Pause /> : <Clock3 />}{ready ? 'تحقق يدوي' : formatDuration(remaining)}</span>}</button>})}</div>
         <div className="cb-slot-help"><span><b>اختر فتحة</b> لعرض التفاصيل وتسجيل دورة نمو.</span><span>المؤقت تقديري، ولا يؤكد نضج النبات داخل اللعبة.</span></div>
       </div>
     </div>
     <TableConfiguration table={currentTable} />
-    {selectedSlot && <SlotInspector slot={selectedSlot} table={currentTable} cycle={cycles.find((item) => item.slotId === selectedSlot.id && ['running', 'paused', 'expected'].includes(item.status))} now={now} onClose={() => setSelectedSlot(null)} onAssign={assignRarity} />}
+    {selectedSlot && <SlotInspector slot={selectedSlot} table={currentTable} cycle={cycles.find((item) => item.slotId === selectedSlot.id && ['running', 'paused', 'expected'].includes(item.status))} now={now} onClose={() => setSelectedSlotId(null)} onAssign={assignRarity} />}
   </div>
 }
 

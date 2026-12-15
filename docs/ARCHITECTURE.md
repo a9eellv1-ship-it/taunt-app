@@ -1,6 +1,7 @@
 # معمارية CYCLEBOARD
 
 - **واجهة التطبيق:** Next.js App Router، مع صفحات وظيفية تحت `/dashboard`, `/grow-room`, `/cycles`, `/sessions`, `/harvest`, `/upgrades`, `/economy`, `/inventory`, `/history`, `/knowledge`, `/settings`.
+- **قاعدة المنصة:** `lib/cycleboard/module-registry.ts` هو مصدر إعدادات الوحدات والمسارات ومجموعات التنقل واللون المميز. يسجل Grow Room فقط؛ تطبيق الشريط، بحث Ctrl/Cmd+K، مبدل الوحدات والتنقل السفلي يقرأون من السجل دون وحدات وهمية.
 - **التخزين المحلي:** `lib/cycleboard/db.ts` يعرّف قاعدة Dexie `cycleboard-local` وإصدار المخطط 2. الترحيل يضيف `sessions` و`sessionEvents` ويربط الدورات والحصادات والمبيعات والأحداث بـ `sessionId` اختياريًا مع الحفاظ على بيانات الإصدار 1.
 - **التفاعلية:** `dexie-react-hooks` يشترك في تغييرات IndexedDB دون مزامنة سحابية. المؤقت يعرض الوقت من `readyAt` المخزن، وليس من عدّاد حي كمصدر حقيقة.
 - **الجلسات:** `components/cycleboard/sessions-page.tsx` ينشئ جلسة محلية واحدة نشطة في كل مرة، ويربط الدورات والحصادات والمبيعات بها. عند الإنهاء يحسب ويخزن snapshot لتقرير الجلسة؛ `lib/cycleboard/sessions.ts` يحوي صيغ التقرير المستقلة.
