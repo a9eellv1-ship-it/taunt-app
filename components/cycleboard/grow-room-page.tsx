@@ -60,14 +60,27 @@ function SlotInspector({ slot, table, cycle, now, onClose, onAssign }: { slot: G
     if (!slot.rarity || !table) return
     const seconds = Math.round(growthMinutes(60, table) * 60)
     const startedAt = new Date().toISOString()
-    const cycle: GrowthCycle = { id: crypto.randomUUID(), tableId: table.id, slotId: slot.id, rarity: slot.rarity, status: 'running', startedAt, readyAt: new Date(Date.now() + seconds * 1000).toISOString(), durationSeconds: seconds, pausedRemainingSeconds: null, completedAt: null, notes: '' }
-    await db.cycles.add(cycle)
-    await db.events.add({ id: crypto.randomUUID(), kind: 'cycle', label: `بدأت دورة ${slot.rarity} · طاولة ${table.number} / فتحة ${slot.position}`, createdAt: startedAt })
+    await db.transaction('rw', [db.cycles, db.events, db.sessions, db.sessionEvents], async () => {
+      const session = await db.sessions.where('status').equals('active').first()
+      const trackedSession = session?.tableIds.includes(table.id) ? session : undefined
+      const cycle: GrowthCycle = { id: crypto.randomUUID(), tableId: table.id, slotId: slot.id, sessionId: trackedSession?.id, rarity: slot.rarity!, status: 'running', startedAt, readyAt: new Date(Date.now() + seconds * 1000).toISOString(), durationSeconds: seconds, pausedRemainingSeconds: null, completedAt: null, notes: '' }
+      const label = `بدأت دورة ${slot.rarity} · طاولة ${table.number} / فتحة ${slot.position}`
+      await db.cycles.add(cycle)
+      await db.events.add({ id: crypto.randomUUID(), sessionId: trackedSession?.id, kind: 'cycle', label, createdAt: startedAt })
+      if (trackedSession) await db.sessionEvents.add({ id: crypto.randomUUID(), sessionId: trackedSession.id, kind: 'cycle-start', label, createdAt: startedAt, tableId: table.id, recordId: cycle.id })
+    })
   }
   async function pauseResume() {
     if (!cycle) return
-    if (cycle.status === 'paused') await db.cycles.update(cycle.id, { status: 'running', readyAt: new Date(Date.now() + (cycle.pausedRemainingSeconds ?? 0) * 1000).toISOString(), pausedRemainingSeconds: null })
-    else await db.cycles.update(cycle.id, { status: 'paused', pausedRemainingSeconds: remaining, })
+    const isPaused = cycle.status === 'paused'
+    const label = isPaused ? `استئناف دورة ${cycle.rarity} · فتحة ${slot.position}` : `إيقاف دورة ${cycle.rarity} مؤقتًا · فتحة ${slot.position}`
+    const createdAt = new Date().toISOString()
+    await db.transaction('rw', [db.cycles, db.sessions, db.sessionEvents], async () => {
+      if (isPaused) await db.cycles.update(cycle.id, { status: 'running', readyAt: new Date(Date.now() + (cycle.pausedRemainingSeconds ?? 0) * 1000).toISOString(), pausedRemainingSeconds: null })
+      else await db.cycles.update(cycle.id, { status: 'paused', pausedRemainingSeconds: remaining })
+      const session = cycle.sessionId ? await db.sessions.get(cycle.sessionId) : null
+      if (session?.status === 'active') await db.sessionEvents.add({ id: crypto.randomUUID(), sessionId: session.id, kind: isPaused ? 'cycle-resume' : 'cycle-pause', label, createdAt, tableId: cycle.tableId, recordId: cycle.id })
+    })
   }
   async function recordHarvest() {
     if (!cycle || !slot.rarity) return
@@ -75,13 +88,18 @@ function SlotInspector({ slot, table, cycle, now, onClose, onAssign }: { slot: G
     const recordedAt = new Date().toISOString()
     const alreadyExists = await db.harvests.where('cycleId').equals(cycle.id).count()
     if (alreadyExists) return
-    await db.transaction('rw', db.cycles, db.harvests, db.inventory, db.events, async () => {
-      await db.harvests.add({ id: crypto.randomUUID(), cycleId: cycle.id, tableId: cycle.tableId, slotId: cycle.slotId, rarity: slot.rarity!, bags: count, growthMinutes: cycle.durationSeconds / 60, recordedAt, notes })
+    await db.transaction('rw', [db.cycles, db.harvests, db.inventory, db.events, db.sessions, db.sessionEvents], async () => {
+      const harvestId = crypto.randomUUID()
+      const label = `تسجيل حصاد ${count} كيس · ${slot.rarity}`
+      const linkedSession = cycle.sessionId ? await db.sessions.get(cycle.sessionId) : null
+      const sessionId = linkedSession?.status === 'active' ? linkedSession.id : undefined
+      await db.harvests.add({ id: harvestId, cycleId: cycle.id, sessionId, tableId: cycle.tableId, slotId: cycle.slotId, rarity: slot.rarity!, bags: count, growthMinutes: cycle.durationSeconds / 60, recordedAt, notes })
       await db.cycles.update(cycle.id, { status: 'completed', completedAt: recordedAt })
       const item = await db.inventory.get(`bags-${slot.rarity!.toLowerCase()}`)
       if (item) await db.inventory.update(item.id, { quantity: item.quantity + count })
       else await db.inventory.add({ id: `bags-${slot.rarity!.toLowerCase()}`, type: 'Harvest Bags', rarity: slot.rarity!, quantity: count })
-      await db.events.add({ id: crypto.randomUUID(), kind: 'harvest', label: `تسجيل حصاد ${count} كيس · ${slot.rarity}`, createdAt: recordedAt })
+      await db.events.add({ id: crypto.randomUUID(), sessionId, kind: 'harvest', label, createdAt: recordedAt })
+      if (sessionId) await db.sessionEvents.add({ id: crypto.randomUUID(), sessionId, kind: 'harvest', label, createdAt: recordedAt, tableId: cycle.tableId, recordId: harvestId })
     })
     onClose()
   }

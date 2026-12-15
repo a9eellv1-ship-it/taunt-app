@@ -2,17 +2,19 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { Activity, BarChart3, BookOpen, Boxes, CircleDollarSign, Clock3, Database, Flower2, Gauge, Grid2X2, Leaf, Menu, Settings2, Sprout, X, Zap } from 'lucide-react'
+import { Activity, BarChart3, BookOpen, Boxes, CalendarDays, CircleDollarSign, Clock3, Database, Flower2, Gauge, Grid2X2, Leaf, Menu, Settings2, Sprout, X, Zap } from 'lucide-react'
 import { ensureDatabase } from '@/lib/cycleboard/db'
 import { OverviewPage } from './overview-page'
 import { GrowRoomPage } from './grow-room-page'
 import { CyclesPage, EconomyPage, HarvestPage, HistoryPage, InventoryPage, SettingsPage, UpgradesPage } from './section-pages'
 import { KnowledgePage } from './knowledge-page'
+import { SessionsPage } from './sessions-page'
 
 const items = [
   { id: 'dashboard', label: 'نظرة عامة', icon: Gauge },
   { id: 'grow-room', label: 'غرفة الزراعة', icon: Grid2X2 },
   { id: 'cycles', label: 'دورات النمو', icon: Clock3 },
+  { id: 'sessions', label: 'الجلسات والتقارير', icon: CalendarDays },
   { id: 'harvest', label: 'ذكاء الحصاد', icon: BarChart3 },
   { id: 'upgrades', label: 'مخطط الترقيات', icon: Zap },
   { id: 'economy', label: 'الاقتصاد', icon: CircleDollarSign },
@@ -55,6 +57,7 @@ export function AppShell({ section = 'dashboard' }: { section?: string }) {
             {current === 'dashboard' && <OverviewPage />}
             {current === 'grow-room' && <GrowRoomPage />}
             {current === 'cycles' && <CyclesPage />}
+            {current === 'sessions' && <SessionsPage />}
             {current === 'harvest' && <HarvestPage />}
             {current === 'upgrades' && <UpgradesPage />}
             {current === 'economy' && <EconomyPage />}

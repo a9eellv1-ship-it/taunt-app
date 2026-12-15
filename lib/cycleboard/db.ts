@@ -21,9 +21,37 @@ export interface GrowSlot {
   notes: string
   createdAt: string
 }
+export interface SessionReport {
+  cyclesRecorded: number
+  harvestCount: number
+  bagsReceived: number
+  salesRecorded: number
+  expectedRevenue: number
+  actualRevenue: number
+}
+export interface GrowthSession {
+  id: string
+  name: string
+  status: 'active' | 'completed'
+  startedAt: string
+  endedAt: string | null
+  tableIds: string[]
+  notes: string
+  report: SessionReport | null
+}
+export interface SessionEvent {
+  id: string
+  sessionId: string
+  kind: string
+  label: string
+  createdAt: string
+  tableId?: string
+  recordId?: string
+}
 export interface GrowthCycle {
   id: string
   tableId: string
+  sessionId?: string
   slotId: string
   rarity: Rarity
   status: CycleStatus
@@ -37,6 +65,7 @@ export interface GrowthCycle {
 export interface HarvestRecord {
   id: string
   cycleId: string
+  sessionId?: string
   tableId: string
   slotId: string
   rarity: Rarity
@@ -47,6 +76,7 @@ export interface HarvestRecord {
 }
 export interface SaleRecord {
   id: string
+  sessionId?: string
   itemType: string
   rarity: Rarity
   quantity: number
@@ -64,6 +94,7 @@ export interface InventoryItem {
 }
 export interface ActivityEvent {
   id: string
+  sessionId?: string
   kind: string
   label: string
   createdAt: string
@@ -82,6 +113,8 @@ class CycleboardDatabase extends Dexie {
   inventory!: EntityTable<InventoryItem, 'id'>
   events!: EntityTable<ActivityEvent, 'id'>
   settings!: EntityTable<AppSetting, 'id'>
+  sessions!: EntityTable<GrowthSession, 'id'>
+  sessionEvents!: EntityTable<SessionEvent, 'id'>
 
   constructor() {
     super('cycleboard-local')
@@ -95,6 +128,18 @@ class CycleboardDatabase extends Dexie {
       events: 'id, kind, createdAt',
       settings: 'id',
     })
+    this.version(2).stores({
+      tables: 'id, number',
+      slots: 'id, tableId, [tableId+position], rarity',
+      cycles: 'id, tableId, slotId, status, readyAt, startedAt, sessionId',
+      harvests: 'id, cycleId, tableId, rarity, recordedAt, sessionId',
+      sales: 'id, rarity, recordedAt, sessionId',
+      inventory: 'id, type, rarity',
+      events: 'id, kind, createdAt, sessionId',
+      settings: 'id',
+      sessions: 'id, status, startedAt, endedAt',
+      sessionEvents: 'id, sessionId, kind, createdAt',
+    })
     this.growTables = this.table('tables') as EntityTable<GrowTable, 'id'>
     this.slots = this.table('slots') as EntityTable<GrowSlot, 'id'>
     this.cycles = this.table('cycles') as EntityTable<GrowthCycle, 'id'>
@@ -103,6 +148,8 @@ class CycleboardDatabase extends Dexie {
     this.inventory = this.table('inventory') as EntityTable<InventoryItem, 'id'>
     this.events = this.table('events') as EntityTable<ActivityEvent, 'id'>
     this.settings = this.table('settings') as EntityTable<AppSetting, 'id'>
+    this.sessions = this.table('sessions') as EntityTable<GrowthSession, 'id'>
+    this.sessionEvents = this.table('sessionEvents') as EntityTable<SessionEvent, 'id'>
   }
 }
 
